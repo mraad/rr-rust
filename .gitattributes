@@ -1,0 +1,4 @@
+src/sample.sh text eol=lf
+tests/fixtures/* text eol=lf
+tests/sampler.sh text eol=lf
+tests/fake-ssh.sh text eol=lf

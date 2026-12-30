@@ -1,0 +1,8 @@
+Darwin
+CPU usage: 10% user, 10% sys, 80% idle
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages active: 128.
+Pages wired down: 64.
+Pages occupied by compressor: 64.
+hw.memsize: 8388608
+"PerformanceStatistics" = {"Device Utilization %"=0,"Other"=12}

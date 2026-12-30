@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rr-rust | SSH dashboard operator guide</title>
+<style>
+:root { color-scheme: light dark; --paper:#fff; --ink:#192c38; --accent:#006960; --soft:#eff6f5; --rule:#b6c8ca; --warn:#a75100 }
+@media (prefers-color-scheme:dark) {
+  :root { --paper:#111c23; --ink:#e5eff2; --accent:#78e2cd; --soft:#1d3039; --rule:#465e68; --warn:#ffbb75 }
+}
+body { max-width:900px; margin:auto; padding:2rem 5vw 4rem; font:1rem/1.6 system-ui,sans-serif; color:var(--ink); background:var(--paper) }
+h1,h2,h3 { line-height:1.2 }
+h1 { font-size:clamp(2rem,5vw,3rem); margin:.4rem 0 1.5rem }
+h2 { margin-top:2.5rem; border-top:1px solid var(--rule); padding-top:1rem; color:var(--accent) }
+a { color:var(--accent); text-underline-offset:.2em }
+nav,pre,.caution { padding:1rem; background:var(--soft); border-radius:.3rem }
+nav ol { columns: 16rem; margin:0 }
+li { margin-bottom:.35rem; break-inside:avoid }
+code,kbd { font: .94em ui-monospace,monospace; overflow-wrap:anywhere }
+kbd { border:1px solid var(--rule); border-radius:.25rem; padding:.1rem .3rem }
+pre,.scroll { overflow-x:auto }
+table { width:100%; border-collapse:collapse; font-size:.95rem }
+th,td { text-align:left; border:1px solid var(--rule); padding:.5rem .75rem; vertical-align:top }
+th { background:var(--soft) }
+.caution { border-left:.3rem solid var(--warn) }
+</style>
+</head>
+<body>
+<strong>rr-rust 0.1.0</strong> · Last updated: <time datetime="2026-12-30">2026-12-30</time>
+<h1>SSH dashboard operator guide</h1>
+<nav aria-label="Contents">
+<ol>
+<li><a href="#overview">Overview</a></li>
+<li><a href="#flow">Architecture and data flow</a></li>
+<li><a href="#requirements">Requirements</a></li>
+<li><a href="#install">Installation</a></li>
+<li><a href="#configure">Configuration</a></li>
+<li><a href="#use">Usage and expected output</a></li>
+<li><a href="#measurements">Measurements</a></li>
+<li><a href="#trouble">Troubleshooting</a></li>
+<li><a href="#limits">Limits</a></li>
+<li><a href="#next">Next steps</a></li>
+<li><a href="#reference">Reference</a></li>
+</ol>
+</nav>
+<h2 id="overview">Overview</h2>
+<p>Use <code>rr-rust</code> to monitor remote computers (hosts) in one terminal.
+Each host card shows processor (CPU), memory (RAM) and available graphics processor (GPU) measurements.
+Secure Shell (SSH) connects the dashboard to each host.</p>
+
+<h2 id="flow">Architecture and data flow</h2>
+<p>The dashboard starts one OpenSSH client per host. Each client sends a read-only shell script to the host.
+The script collects one set of measurements (a sample) per cycle.
+The dashboard reads the samples and keeps recent values in local memory.
+You do not need to install software from this project on the host.</p>
+
+<h2 id="requirements">Requirements</h2>
+<div class="scroll"><table>
+<thead><tr><th>System</th><th>Requirements</th></tr></thead>
+<tbody>
+<tr><td>Dashboard</td><td>Use an interactive terminal on macOS or Linux. The terminal must find <code>ssh</code> on <code>PATH</code>.</td></tr>
+<tr><td>Source build</td><td>Use stable Rust with Cargo, the Rust build tool.</td></tr>
+<tr><td>Linux host</td><td>Use a POSIX shell with access to <code>/proc</code>. For NVIDIA measurements, provide <code>nvidia-smi</code>.</td></tr>
+<tr><td>macOS host</td><td>Provide <code>top</code>, <code>vm_stat</code> and <code>sysctl</code>. Apple GPU measurements also require <code>ioreg</code>.</td></tr>
+</tbody></table></div>
+
+<h2 id="install">Installation</h2>
+<ol>
+<li>Open a terminal in the project directory.</li>
+<li>Install the dashboard from source.
+<pre><code>cargo install --locked --path .</code></pre></li>
+<li>If necessary, add the <code>bin</code> directory under your Cargo home to <code>PATH</code>.</li>
+<li>Check the installed version.
+<pre><code>rr-rust --version</code></pre>
+This source version prints <code>rr-rust 0.1.0</code>.</li>
+</ol>
+
+<h2 id="configure">Configuration</h2>
+<h3>Check SSH access</h3>
+<p>In the examples, replace <code>user@machine</code> with your account and host name.</p>
+<p class="caution"><strong>Caution.</strong> Verify the host key fingerprint with the host administrator before you accept it.
+An incorrect key can identify a different computer.</p>
+<ol>
+<li>Start an interactive SSH session.
+<pre><code>ssh user@machine</code></pre></li>
+<li>After sign-in, return to the local terminal with <code>exit</code>.</li>
+<li>Check access without a password prompt.
+<pre><code>ssh -oBatchMode=yes user@machine uname -s</code></pre>
+Expect <code>Linux</code> or <code>Darwin</code> (macOS). If sign-in fails, configure an SSH key or SSH agent.</li>
+</ol>
+
+<h3>Save a host list</h3>
+<p>The host list is optional. For custom ports and keys, use an SSH alias (a name in your SSH configuration).</p>
+<div class="scroll"><table>
+<thead><tr><th>Dashboard system</th><th>Host file</th></tr></thead>
+<tbody>
+<tr><td>macOS</td><td><code>~/.config/rr-rust/hosts</code></td></tr>
+<tr><td>Linux and WSL2</td><td>Use <code>$XDG_CONFIG_HOME/rr-rust/hosts</code> if the variable contains an absolute path. Otherwise use <code>~/.config/rr-rust/hosts</code>.</td></tr>
+<tr><td>Windows (experimental)</td><td><code>%APPDATA%\rr-rust\hosts</code></td></tr>
+</tbody></table></div>
+<ol>
+<li>If necessary, create the <code>rr-rust</code> configuration directory.</li>
+<li>Create a UTF-8 text file named <code>hosts</code> in that directory.</li>
+<li>Enter one destination per line. An optional unique display name goes before the destination.
+<pre><code># Example host list
+lab user@machine
+workstation</code></pre>
+In this example, <code>workstation</code> is an SSH alias. The dashboard ignores text after <code>#</code>.</li>
+</ol>
+<h3>Startup settings</h3>
+<div class="scroll"><table>
+<thead><tr><th>Name</th><th>Type</th><th>Default</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>HOST</code></td><td>Argument list</td><td>All configured hosts</td><td>Select display names or SSH destinations. The first occurrence determines the initial order.</td></tr>
+<tr><td><code>--interval SECONDS</code></td><td>1 to 65535 whole seconds</td><td>2 seconds</td><td>Set the sampling interval for all hosts. The header shows the interval.</td></tr>
+<tr><td><code>--layout ORDER</code></td><td><code>graph-first</code> or <code>usage-first</code></td><td><code>graph-first</code></td><td>Choose the order of each graph and its usage value.</td></tr>
+<tr><td><code>--graph-height ROWS</code></td><td>Integer from 1 to 255</td><td>One row per card graph and three per expanded graph</td><td>Set the height of each Braille or ASCII graph in terminal rows.</td></tr>
+<tr><td><code>TERM</code></td><td>Environment variable</td><td>Braille graphs</td><td>The value <code>dumb</code> selects plain text (ASCII) graphs.</td></tr>
+</tbody></table></div>
+
+<h2 id="use">Usage and expected output</h2>
+<ol>
+<li>Start the dashboard with one destination.
+<pre><code>rr-rust user@machine</code></pre>
+The card shows <code>Connecting...</code> until the first sample or connection error.</li>
+<li>Check the online count at the top of the dashboard. A plus sign identifies a connected host.</li>
+<li>Press <kbd>Enter</kbd> to examine the selected host. The detail view includes available GPUs and Linux CPU cores.</li>
+<li>Press <kbd>Esc</kbd> to return to the cards.</li>
+<li>Press <kbd>q</kbd> to quit. The terminal returns to the shell.</li>
+</ol>
+<p>Run <code>rr-rust --interval 5s</code> for a five-second interval. You can also use <code>--interval 5</code> or <code>--interval=5s</code>.</p>
+<p>Each CPU, RAM and GPU graph appears above its usage value. Compact cards show the graph on the left.
+Video memory usage appears last when available. Run <code>rr-rust --layout usage-first</code> to put each usage value before its graph.</p>
+<p>Run <code>rr-rust --graph-height 4</code> for four rows per graph.
+If space is limited, cards reduce the graph height.
+The expanded view keeps the requested height. Scroll to see the remaining measurements.</p>
+<p>With the example host list, <code>rr-rust lab</code> selects one host. Run <code>rr-rust</code> to monitor all configured hosts.</p>
+<div class="scroll"><table>
+<thead><tr><th>Control</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td>Arrows, <kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd> or mouse wheel</td><td>Move the selection or scroll through details.</td></tr>
+<tr><td>Home / End</td><td>Go to the first or last host or detail line.</td></tr>
+<tr><td>Page Up / Page Down</td><td>Move up to eight hosts or detail lines.</td></tr>
+<tr><td><kbd>s</kbd></td><td>Cycle through online first, name, CPU, RAM and GPU. Measurement sorts show the highest values first.</td></tr>
+<tr><td><kbd>r</kbd></td><td>Retry offline hosts immediately. Connected hosts keep their sessions.</td></tr>
+<tr><td><kbd>a</kbd></td><td>Switch between Braille and ASCII graphs.</td></tr>
+<tr><td><kbd>?</kbd></td><td>Open or close help.</td></tr>
+<tr><td><kbd>q</kbd> or Ctrl+C</td><td>Quit the dashboard.</td></tr>
+</tbody></table></div>
+
+<h2 id="measurements">Measurements</h2>
+<p>Collection overhead can extend the selected interval. Each graph column represents up to two samples.
+Yellow starts at 70% usage. Red starts at 90% usage.</p>
+<div class="scroll"><table>
+<thead><tr><th>Measurement</th><th>Unit</th><th>Interpretation</th></tr></thead>
+<tbody>
+<tr><td>CPU</td><td>%</td><td>Linux compares two sets of CPU counters. On macOS, one <code>top</code> command takes two readings. The dashboard subtracts the second idle percentage from 100%.</td></tr>
+<tr><td>RAM</td><td>%, GiB (gibibytes)</td><td>Linux subtracts available memory from total memory. macOS adds active, wired and compressor pages.</td></tr>
+<tr><td>GPU</td><td>%</td><td>The card shows the busiest GPU with a valid usage value.</td></tr>
+<tr><td>Video memory (VRAM)</td><td>GiB or %</td><td>The card shows dedicated memory use when the GPU supplies valid counters.</td></tr>
+</tbody></table></div>
+<p>In the <a href="../tests/fixtures/mac">macOS test data</a>,
+80% idle time gives 20% CPU usage. The memory counters give 50% RAM usage.</p>
+
+<h2 id="trouble">Troubleshooting</h2>
+<div class="scroll"><table>
+<thead><tr><th>Symptom</th><th>Possible cause</th><th>Action</th></tr></thead>
+<tbody>
+<tr><td><code>OpenSSH missing</code></td><td>The dashboard cannot find the SSH client.</td><td>Install OpenSSH Client or correct <code>PATH</code>.</td></tr>
+<tr><td><code>Offline</code> with <code>Permission denied</code></td><td>SSH cannot authenticate without a prompt.</td><td>Repeat the <a href="#configure">SSH access check</a>. After sign-in works, press <kbd>r</kbd>.</td></tr>
+<tr><td><code>Sample timeout</code></td><td>Startup and the first Linux sample each have an 8-second limit. Other samples have the selected interval plus 8 seconds.</td><td>Check the connection and the host collection commands.</td></tr>
+<tr><td><code>CPU ...</code></td><td>Linux needs a second valid sample.</td><td>Wait for the next sample.</td></tr>
+<tr><td><code>Measurement unavailable</code></td><td>The dashboard cannot read the sample format.</td><td>Check the host CPU commands. The dashboard keeps earlier history and records a gap.</td></tr>
+<tr><td>Missing GPU or <code>N/A</code></td><td>The host supplied no usable counter.</td><td>Check <code>nvidia-smi</code> on NVIDIA hosts. Unified memory can prevent a separate VRAM reading.</td></tr>
+<tr><td>Unreadable graphs</td><td>The terminal font lacks Braille characters.</td><td>Press <kbd>a</kbd> for ASCII graphs.</td></tr>
+</tbody></table></div>
+<p>SSH uses a 5-second connection timeout. A disconnect clears the host history.
+Automatic retries wait 5, 10, 20, 40 and then 60 seconds. The interval stays at 60 seconds until recovery or manual retry.</p>
+
+<h2 id="limits">Limits</h2>
+<ul>
+<li>The dashboard keeps up to 600 samples per host. It does not save them to disk.</li>
+<li>Native Windows dashboard support is experimental. The sampler does not support native Windows hosts.</li>
+<li>If NVIDIA usage is unavailable, Linux checks for a Jetson device load counter. The dashboard lists the Jetson reading separately. This fallback still needs verification on Jetson hardware.</li>
+</ul>
+<h2 id="next">Next steps</h2>
+<p>After you verify one host, add the other destinations to the <a href="#configure">host list</a>.
+Use <kbd>s</kbd> to find hosts with high CPU or RAM usage.</p>
+<h2 id="reference">Reference</h2>
+<ul>
+<li><code>rr-rust --help</code> or <code>rr-rust -h</code> prints the command syntax.</li>
+<li><code>rr-rust --version</code> prints the package version.</li>
+<li><a href="../README.md">README</a> gives build and test commands.</li>
+<li><a href="../src/hosts.rs">Host selection</a> defines file paths and name validation.</li>
+<li><a href="../src/sample.sh">Remote script</a> collects the measurements.
+<a href="../src/metrics.rs">Measurement parser</a> calculates the displayed values.</li>
+<li><a href="../src/ssh.rs">SSH client settings</a> define the connection options and retry intervals.</li>
+</ul>
+</body>
+</html>
