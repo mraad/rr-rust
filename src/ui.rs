@@ -159,29 +159,33 @@ impl Ui {
     pub fn draw(&mut self, f: &mut Frame) {
         let a = f.area();
         let version = concat!("v", env!("CARGO_PKG_VERSION"));
-        let mut header = a;
-        if a.width >= 10 + version.len() as u16 {
-            header.width -= version.len() as u16 + 1;
-            f.render_widget(Line::from(version).right_aligned().cyan(), a);
-        }
         let online = self
             .hosts
             .iter()
             .filter(|h| h.sample.is_some() || h.invalid)
             .count();
-        f.render_widget(
-            Line::from(vec![
-                " rr-rust ".black().on_cyan().bold(),
+        let count = format!("{online}/{}", self.hosts.len());
+        let mut header = Line::from(vec![
+            " rr-rust ".black().on_cyan().bold(),
+            format!("  {count}").bold(),
+        ]);
+        let mut area = a;
+        if header.width() + 1 + version.len() <= usize::from(a.width) {
+            area.width -= version.len() as u16 + 1;
+            f.render_widget(Line::from(version).right_aligned().cyan(), a);
+        }
+        if header.width() > usize::from(area.width) {
+            header = Line::from(count).bold();
+        } else if header.width() + " online".len() <= usize::from(area.width) {
+            header.push_span(
                 format!(
-                    "  {online}/{} online   ·   {}   ·   {}s",
-                    self.hosts.len(),
-                    SORTS[self.sort],
-                    self.interval
+                    " online   ·   {}   ·   {}s",
+                    SORTS[self.sort], self.interval
                 )
                 .bold(),
-            ]),
-            header,
-        );
+            );
+        }
+        f.render_widget(header, area);
         if a.height < 5 || a.width < 10 {
             return;
         }
@@ -348,6 +352,41 @@ fn cpu_only_cards_fit_six_rows() {
     let screen = format!("{}", terminal.backend());
     let row = |label: &str| screen.lines().position(|l| l.contains(label)).unwrap();
     assert_eq!(row("RAM") - row("CPU"), 7);
+}
+
+#[test]
+fn header_preserves_host_count() {
+    let version = concat!("v", env!("CARGO_PKG_VERSION"));
+    for (online, total) in [(1, 1), (9, 12), (10, 12)] {
+        let mut ui = Ui::default();
+        for i in 0..total {
+            let mut host = Host::default();
+            if i < online {
+                host.update(crate::ssh::Message::Sample(
+                    include_str!("../tests/fixtures/mac").into(),
+                ));
+            }
+            ui.hosts.push(host);
+        }
+        let count = format!("{online}/{total}");
+        let threshold = format!(" rr-rust   {count} {version}").len() as u16;
+        for width in 10..=threshold + 1 {
+            let mut terminal =
+                Terminal::new(ratatui::backend::TestBackend::new(width, 10)).unwrap();
+            terminal.draw(|f| ui.draw(f)).unwrap();
+            let screen = format!("{}", terminal.backend());
+            let header = screen.lines().next().unwrap().trim_matches('"');
+            assert!(header.contains(&count), "{width}: {header}");
+            if width == 16 {
+                assert_eq!(header.trim_end(), format!(" rr-rust   {count}"));
+            }
+            assert_eq!(
+                header.ends_with(version),
+                width >= threshold,
+                "{width}: {header}"
+            );
+        }
+    }
 }
 
 #[test]
