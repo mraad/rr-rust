@@ -27,7 +27,7 @@ th { background:var(--soft) }
 </style>
 </head>
 <body>
-<strong>rr-rust 0.1.0</strong> · Last updated: <time datetime="2026-12-30">2026-12-30</time>
+<strong>rr-rust 0.1.1</strong> · Last updated: <time datetime="2026-12-30">2026-12-30</time>
 <h1>SSH dashboard operator guide</h1>
 <nav aria-label="Contents">
 <ol>
@@ -73,7 +73,7 @@ You do not need to install software from this project on the host.</p>
 <li>If necessary, add the <code>bin</code> directory under your Cargo home to <code>PATH</code>.</li>
 <li>Check the installed version.
 <pre><code>rr-rust --version</code></pre>
-This source version prints <code>rr-rust 0.1.0</code>.</li>
+This source version prints <code>rr-rust 0.1.1</code>.</li>
 </ol>
 
 <h2 id="configure">Configuration</h2>
@@ -124,7 +124,7 @@ In this example, <code>workstation</code> is an SSH alias. The dashboard ignores
 <li>Start the dashboard with one destination.
 <pre><code>rr-rust user@machine</code></pre>
 The card shows <code>Connecting...</code> until the first sample or connection error.</li>
-<li>Check the online count at the top of the dashboard. A plus sign identifies a connected host.</li>
+<li>Check the online count at the top of the dashboard. The upper-right corner shows the running version. A plus sign identifies a connected host.</li>
 <li>Press <kbd>Enter</kbd> to examine the selected host. The detail view includes available GPUs and Linux CPU cores.</li>
 <li>Press <kbd>Esc</kbd> to return to the cards.</li>
 <li>Press <kbd>q</kbd> to quit. The terminal returns to the shell.</li>

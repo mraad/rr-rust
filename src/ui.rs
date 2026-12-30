@@ -158,6 +158,12 @@ fn compact_grid() {
 impl Ui {
     pub fn draw(&mut self, f: &mut Frame) {
         let a = f.area();
+        let version = concat!("v", env!("CARGO_PKG_VERSION"));
+        let mut header = a;
+        if a.width >= 10 + version.len() as u16 {
+            header.width -= version.len() as u16 + 1;
+            f.render_widget(Line::from(version).right_aligned().cyan(), a);
+        }
         let online = self
             .hosts
             .iter()
@@ -174,7 +180,7 @@ impl Ui {
                 )
                 .bold(),
             ]),
-            a,
+            header,
         );
         if a.height < 5 || a.width < 10 {
             return;
@@ -355,8 +361,17 @@ fn sizes() {
     for (w, h) in [(8, 3), (40, 12), (120, 30), (240, 60)] {
         let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
         terminal.draw(|f| ui.draw(f)).unwrap();
+        let screen = format!("{}", terminal.backend());
+        let header = screen.lines().next().unwrap().trim_matches('"');
+        let version = concat!("v", env!("CARGO_PKG_VERSION"));
         if w > 10 {
-            assert!(format!("{}", terminal.backend()).contains("CPU"));
+            assert!(
+                header.starts_with(" rr-rust ") && header.ends_with(version),
+                "{header}"
+            );
+            assert!(screen.contains("CPU"));
+        } else {
+            assert!(!header.contains(version));
         }
     }
 }
