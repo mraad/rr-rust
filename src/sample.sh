@@ -20,6 +20,7 @@ while :; do
     fi
     ;;
   Darwin)
+    started=$(date +%s) || exit 1
     # The first reading establishes the baseline for the second.
     if readings=$(top -l 2 -s "$interval" -n 0 2>/dev/null) &&
        cpu=$(printf '%s\n' "$readings" | awk '/^CPU usage:/ {n++; last=$0} END {if (n != 2) exit 1; print last}'); then
@@ -28,7 +29,10 @@ while :; do
       sysctl hw.memsize
       ioreg -r -c AGXAccelerator | grep -m1 '"Device Utilization %"'
     else
-      sleep "$interval" || exit 1
+      ended=$(date +%s) || exit 1
+      remaining=$((interval - (ended - started)))
+      if [ "$remaining" -gt "$interval" ]; then remaining=$interval; fi
+      if [ "$remaining" -gt 0 ]; then sleep "$remaining" || exit 1; fi
     fi
     ;;
   *) exit 1 ;;

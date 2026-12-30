@@ -129,35 +129,31 @@ fn grid(
     width: u16,
     available: u16,
     hosts: usize,
-    graph_height: Option<u8>,
+    graph_height: u8,
     size: (u16, u16),
 ) -> (u16, u16) {
     let wide = (width / 58).clamp(1, 4);
     let (fixed, graphs) = size;
-    let full = fixed + graphs * u16::from(graph_height.unwrap_or(1));
+    let full = fixed + graphs * u16::from(graph_height);
     if hosts <= usize::from(available / full) * usize::from(wide) {
         return (wide, full);
     }
     let cols = (width / 24).clamp(1, 4);
-    if graph_height.is_some() {
-        return (cols.min(hosts.min(4) as u16), full.min(available));
-    }
-    let needed = hosts.div_ceil(cols as usize).max(1);
-    let height = (available as usize / needed).clamp(fixed.max(5) as usize, full as usize) as u16;
-    (cols, height.min(available))
+    (cols.min(hosts.min(4) as u16), full.min(available))
 }
 
 #[test]
 fn compact_grid() {
-    assert_eq!(grid(80, 22, 11, None, (6, 3)), (3, 6));
-    assert_eq!(grid(120, 28, 11, None, (6, 3)), (4, 9));
-    assert_eq!(grid(120, 28, 4, None, (6, 3)), (2, 9));
-    assert_eq!(grid(12, 3, 11, None, (6, 3)), (1, 3));
+    assert_eq!(grid(80, 22, 11, 6, (6, 3)), (3, 22));
+    assert_eq!(grid(120, 28, 11, 6, (6, 3)), (4, 24));
+    assert_eq!(grid(120, 28, 4, 1, (6, 3)), (2, 9));
+    assert_eq!(grid(12, 3, 11, 6, (6, 3)), (1, 3));
 }
 
 impl Ui {
     pub fn draw(&mut self, f: &mut Frame) {
         let a = f.area();
+        let graph_height = self.graph_height.unwrap_or(6);
         let version = concat!("v", env!("CARGO_PKG_VERSION"));
         let online = self
             .hosts
@@ -209,7 +205,7 @@ impl Ui {
             let lines = details(
                 h,
                 (a.width - 2) as usize,
-                self.graph_height.unwrap_or(3) as usize,
+                graph_height as usize,
                 self.ascii,
                 self.layout,
             );
@@ -231,13 +227,7 @@ impl Ui {
             .map(card_size)
             .max_by_key(|&(fixed, graphs)| (graphs, fixed))
             .unwrap();
-        let (cols, height) = grid(
-            a.width,
-            a.height - 2,
-            self.hosts.len(),
-            self.graph_height,
-            size,
-        );
+        let (cols, height) = grid(a.width, a.height - 2, self.hosts.len(), graph_height, size);
         let rows = (a.height - 2) / height;
         let width = a.width / cols;
         let order = self.order();
@@ -273,8 +263,8 @@ impl Ui {
                     " ".into(),
                 ]));
             let (fixed, graphs) = card_size(h);
-            let graph_rows = (height.saturating_sub(fixed) / graphs.max(1))
-                .min(u16::from(self.graph_height.unwrap_or(1)));
+            let graph_rows =
+                (height.saturating_sub(fixed) / graphs.max(1)).min(u16::from(graph_height));
             let lines = body(
                 h,
                 (width - 2) as usize,
@@ -332,7 +322,7 @@ fn graph_height_in_both_views() {
         assert_eq!(row("RAM") - row("CPU"), 5);
         assert_eq!(row("GPU") - row("RAM"), 5);
     }
-    assert_eq!(grid(80, 12, 1, Some(4), (5, 3)), (1, 12));
+    assert_eq!(grid(80, 12, 1, 4, (5, 3)), (1, 12));
 }
 
 #[test]
@@ -341,10 +331,9 @@ fn cpu_only_cards_fit_six_rows() {
     host.update(crate::ssh::Message::Sample(
         include_str!("../tests/fixtures/linux").into(),
     ));
-    assert_eq!(grid(80, 22, 1, Some(6), card_size(&host)), (1, 16));
+    assert_eq!(grid(80, 22, 1, 6, card_size(&host)), (1, 16));
     let mut ui = Ui {
         hosts: vec![host, Host::default()],
-        graph_height: Some(6),
         ..Default::default()
     };
     let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
@@ -617,7 +606,7 @@ fn windows_key_release_and_ascii_detail() {
     ui.input(Event::Key(key));
     assert!(ui.ascii);
     ui.detail = true;
-    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(42, 20)).unwrap();
+    let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(42, 30)).unwrap();
     terminal.draw(|f| ui.draw(f)).unwrap();
     let screen = format!("{}", terminal.backend());
     assert!(

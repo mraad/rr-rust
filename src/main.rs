@@ -129,7 +129,7 @@ async fn main() -> io::Result<()> {
     }
     if args == ["--help"] || args == ["-h"] {
         println!(
-            "{USAGE}\nMonitor CPU, RAM and GPU over SSH. Omit hosts to monitor all configured hosts.\n--interval SECONDS   Set the update interval (e.g. 5s, default 2s).\n--graph-height ROWS  Set graph height in terminal rows (1-255, default: automatic).\n--layout ORDER       graph-first (default) or usage-first.\nPress ? for keyboard shortcuts or q to quit."
+            "{USAGE}\nMonitor CPU, RAM and GPU over SSH. Omit hosts to monitor all configured hosts.\n--interval SECONDS   Set the update interval (e.g. 5s, default 2s).\n--graph-height ROWS  Set graph height in terminal rows (1-255, default: 6).\n--layout ORDER       graph-first (default) or usage-first.\nPress ? for keyboard shortcuts or q to quit."
         );
         return Ok(());
     }
