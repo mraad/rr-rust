@@ -24,7 +24,7 @@ async fn frame(reader: &mut (impl AsyncBufReadExt + Unpin)) -> io::Result<String
         if n == 0 {
             return Err(io::Error::other("SSH disconnected"));
         }
-        if buffer[start..].trim_end() == "RR_END" {
+        if matches!(&buffer[start..], "RR_END\n" | "RR_END\r\n") {
             buffer.truncate(start);
             return Ok(buffer);
         }
@@ -194,6 +194,8 @@ async fn boundaries() {
     assert_eq!(frame(&mut input).await.unwrap(), "one\n");
     assert_eq!(frame(&mut input).await.unwrap(), "two\n");
     assert!(frame(&mut input).await.is_err());
+    let mut truncated = &b"three\nRR_END"[..];
+    assert!(frame(&mut truncated).await.is_err());
 }
 
 #[test]

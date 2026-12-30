@@ -27,7 +27,7 @@ th { background:var(--soft) }
 </style>
 </head>
 <body>
-<strong>rr-rust 0.1.0</strong> · Last updated: <time datetime="2026-12-30">2026-12-30</time>
+<strong>rr-rust 0.1.3</strong> · Last updated: <time datetime="2026-12-30">2026-12-30</time>
 <h1>SSH dashboard operator guide</h1>
 <nav aria-label="Contents">
 <ol>
@@ -73,7 +73,7 @@ You do not need to install software from this project on the host.</p>
 <li>If necessary, add the <code>bin</code> directory under your Cargo home to <code>PATH</code>.</li>
 <li>Check the installed version.
 <pre><code>rr-rust --version</code></pre>
-This source version prints <code>rr-rust 0.1.0</code>.</li>
+This source version prints <code>rr-rust 0.1.3</code>.</li>
 </ol>
 
 <h2 id="configure">Configuration</h2>
@@ -115,7 +115,7 @@ In this example, <code>workstation</code> is an SSH alias. The dashboard ignores
 <tr><td><code>HOST</code></td><td>Argument list</td><td>All configured hosts</td><td>Select display names or SSH destinations. The first occurrence determines the initial order.</td></tr>
 <tr><td><code>--interval SECONDS</code></td><td>1 to 65535 whole seconds</td><td>2 seconds</td><td>Set the sampling interval for all hosts. The header shows the interval.</td></tr>
 <tr><td><code>--layout ORDER</code></td><td><code>graph-first</code> or <code>usage-first</code></td><td><code>graph-first</code></td><td>Choose the order of each graph and its usage value.</td></tr>
-<tr><td><code>--graph-height ROWS</code></td><td>Integer from 1 to 255</td><td>One row per card graph and three per expanded graph</td><td>Set the height of each Braille or ASCII graph in terminal rows.</td></tr>
+<tr><td><code>--graph-height ROWS</code></td><td>Integer from 1 to 255</td><td>6 rows in both views</td><td>Set the height of each Braille or ASCII graph in terminal rows.</td></tr>
 <tr><td><code>TERM</code></td><td>Environment variable</td><td>Braille graphs</td><td>The value <code>dumb</code> selects plain text (ASCII) graphs.</td></tr>
 </tbody></table></div>
 
@@ -124,7 +124,7 @@ In this example, <code>workstation</code> is an SSH alias. The dashboard ignores
 <li>Start the dashboard with one destination.
 <pre><code>rr-rust user@machine</code></pre>
 The card shows <code>Connecting...</code> until the first sample or connection error.</li>
-<li>Check the online count at the top of the dashboard. A plus sign identifies a connected host.</li>
+<li>Check the online count at the top of the dashboard. When space permits, the upper-right corner shows the running version. A plus sign identifies a connected host.</li>
 <li>Press <kbd>Enter</kbd> to examine the selected host. The detail view includes available GPUs and Linux CPU cores.</li>
 <li>Press <kbd>Esc</kbd> to return to the cards.</li>
 <li>Press <kbd>q</kbd> to quit. The terminal returns to the shell.</li>

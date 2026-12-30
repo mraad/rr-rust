@@ -73,7 +73,7 @@ terminal rows. Add host names after the number to select specific hosts.
 Choose 1 to 255 rows. Cards reduce the height when space is limited.
 The expanded view keeps the requested height and scrolls.
 
-Without this option, cards use one row per graph and the expanded view uses three.
+Graphs default to six rows in both views.
 
 ## Controls
 
