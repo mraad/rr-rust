@@ -27,7 +27,7 @@ th { background:var(--soft) }
 </style>
 </head>
 <body>
-<strong>rr-rust 0.1.3</strong> · Last updated: <time datetime="2026-12-30">2026-12-30</time>
+<strong>rr-rust 0.1.4</strong> · Last updated: <time datetime="2026-12-31">2026-12-31</time>
 <h1>SSH dashboard operator guide</h1>
 <nav aria-label="Contents">
 <ol>
@@ -73,7 +73,7 @@ You do not need to install software from this project on the host.</p>
 <li>If necessary, add the <code>bin</code> directory under your Cargo home to <code>PATH</code>.</li>
 <li>Check the installed version.
 <pre><code>rr-rust --version</code></pre>
-This source version prints <code>rr-rust 0.1.3</code>.</li>
+This source version prints <code>rr-rust 0.1.4</code>.</li>
 </ol>
 
 <h2 id="configure">Configuration</h2>
@@ -158,7 +158,7 @@ Yellow starts at 70% usage. Red starts at 90% usage.</p>
 <tr><td>CPU</td><td>%</td><td>Linux compares two sets of CPU counters. On macOS, one <code>top</code> command takes two readings. The dashboard subtracts the second idle percentage from 100%.</td></tr>
 <tr><td>RAM</td><td>%, GiB (gibibytes)</td><td>Linux subtracts available memory from total memory. macOS adds active, wired and compressor pages.</td></tr>
 <tr><td>GPU</td><td>%</td><td>The card shows the busiest GPU with a valid usage value.</td></tr>
-<tr><td>Video memory (VRAM)</td><td>GiB or %</td><td>The card shows dedicated memory use when the GPU supplies valid counters.</td></tr>
+<tr><td>Video memory (VRAM)</td><td>GiB or %</td><td>The card shows memory for the busiest GPU. If usage is unavailable, expand the host to see individual memory readings.</td></tr>
 </tbody></table></div>
 <p>In the <a href="../tests/fixtures/mac">macOS test data</a>,
 80% idle time gives 20% CPU usage. The memory counters give 50% RAM usage.</p>

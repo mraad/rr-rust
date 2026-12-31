@@ -39,21 +39,29 @@ fn value(text: &str, key: &str) -> Option<f64> {
 
 impl Parser {
     pub fn parse(&mut self, text: &str) -> Option<Sample> {
+        let previous = std::mem::take(&mut self.previous);
         let mut sample = Sample::default();
         match text.lines().next()? {
             "Linux" => {
                 let mut current = BTreeMap::new();
                 for line in text.lines().filter(|l| l.starts_with("cpu")) {
-                    let v = line
-                        .split_whitespace()
-                        .skip(1)
-                        .take(8)
-                        .map(str::parse::<u64>)
-                        .collect::<Result<Vec<_>, _>>()
-                        .ok()?;
-                    let total = v.iter().try_fold(0u64, |a, &b| a.checked_add(b))?;
-                    let idle = v.get(3)?.checked_add(*v.get(4)?)?;
-                    let suffix = line.split_whitespace().next()?.strip_prefix("cpu")?;
+                    let mut fields = line.split_whitespace();
+                    let suffix = fields.next()?.strip_prefix("cpu")?;
+                    let mut total = 0u64;
+                    let mut idle = 0u64;
+                    for i in 0..8 {
+                        let Some(field) = fields.next() else {
+                            if i < 5 {
+                                return None;
+                            }
+                            break;
+                        };
+                        let ticks = field.parse::<u64>().ok()?;
+                        total = total.checked_add(ticks)?;
+                        if i == 3 || i == 4 {
+                            idle += ticks;
+                        }
+                    }
                     let id = if suffix.is_empty() {
                         None
                     } else {
@@ -67,7 +75,7 @@ impl Parser {
                     return None;
                 }
                 for (&id, &(total, idle)) in &current {
-                    let Some(&(old, rest)) = self.previous.get(&id) else {
+                    let Some(&(old, rest)) = previous.get(&id) else {
                         continue;
                     };
                     if total > old && idle >= rest && idle - rest <= total - old {
@@ -98,6 +106,7 @@ impl Parser {
             .gpus
             .iter()
             .enumerate()
+            .filter(|(_, g)| g.usage.is_some())
             .max_by(|(_, a), (_, b)| a.usage.partial_cmp(&b.usage).unwrap())
             .map(|(i, _)| i);
         Some(sample)
@@ -119,7 +128,8 @@ fn linux() {
     assert_eq!(s.cores, [(0, 25.)]);
     assert_eq!(s.ram.unwrap().percent(), 75.);
     assert!(p.parse("Linux\ncpu garbage").is_none());
-    assert!(p.parse(text).unwrap().cpu.is_none());
+    assert!(p.parse("Linux\ncpu 30 0 0 30 0").unwrap().cpu.is_none());
+    assert_eq!(p.parse("Linux\ncpu 40 0 0 40 0").unwrap().cpu, Some(50.));
 }
 
 #[derive(Debug)]
@@ -236,6 +246,8 @@ fn sparse_cores() {
 #[test]
 fn require_one_aggregate() {
     for bad in [
+        "cpu 1 2 3 4",
+        "cpu 18446744073709551615 1 0 0 0",
         "cpu0 30 0 0 30 0",
         "cpu 1 2 3 4 5\ncpu 1 2 3 4 5",
         "cpu 1 2 3 4 5\ncpux 1 2 3 4 5",

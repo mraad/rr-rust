@@ -1,11 +1,10 @@
-use crate::metrics::{Parser, Sample};
+use crate::metrics::Sample;
 use crate::ssh::Message;
 use std::collections::VecDeque;
 
 #[derive(Default)]
 pub struct Host {
     pub name: String,
-    parser: Parser,
     pub invalid: bool,
     pub error: Option<String>,
     pub sample: Option<Sample>,
@@ -27,11 +26,15 @@ impl Host {
             ..Self::default()
         }
     }
+    pub fn is_online(&self) -> bool {
+        self.sample.is_some() || self.invalid
+    }
+
     pub fn update(&mut self, input: Message) {
         match input {
             Message::Connecting => self.error = None,
-            Message::Sample(text) => {
-                self.sample = self.parser.parse(&text);
+            Message::Sample(sample) => {
+                self.sample = sample;
                 self.invalid = self.sample.is_none();
                 self.error = None;
                 if self.history.len() == 600 {
@@ -44,19 +47,21 @@ impl Host {
                 self.invalid = false;
                 self.error = Some(e);
                 self.sample = None;
-                self.parser = Parser::default();
                 self.history.clear();
             }
         }
     }
 }
+#[cfg(test)]
+pub fn sample(text: &str) -> Message {
+    Message::Sample(crate::metrics::Parser::default().parse(text))
+}
+
 #[test]
 fn bounded() {
     let mut h = Host::default();
     for _ in 0..601 {
-        h.update(Message::Sample(
-            include_str!("../tests/fixtures/mac").into(),
-        ));
+        h.update(sample(include_str!("../tests/fixtures/mac")));
     }
     assert_eq!(h.history.len(), 600);
     h.update(Message::Offline("lost".into()));
@@ -69,11 +74,11 @@ fn bounded() {
 fn missing_measurement_keeps_history() {
     let mut h = Host::default();
     let mac = include_str!("../tests/fixtures/mac");
-    h.update(Message::Sample(mac.into()));
-    h.update(Message::Sample("broken".into()));
+    h.update(sample(mac));
+    h.update(sample("broken"));
     assert!(h.invalid && h.error.is_none() && h.sample.is_none());
     assert_eq!(h.history[1], [None; 3]);
-    h.update(Message::Sample(mac.into()));
+    h.update(sample(mac));
     assert!(!h.invalid);
     assert_eq!(h.history[0], h.history[2]);
 }

@@ -73,9 +73,13 @@ fn parse_args(args: Vec<String>) -> io::Result<(Option<u8>, u16, Layout, Vec<Str
     ))
 }
 
+#[cfg(test)]
+fn parse(s: &str) -> io::Result<(Option<u8>, u16, Layout, Vec<String>)> {
+    parse_args(s.split_whitespace().map(String::from).collect())
+}
+
 #[test]
 fn graph_height_args() {
-    let parse = |s: &str| parse_args(s.split_whitespace().map(String::from).collect());
     assert_eq!(parse("").unwrap(), (None, 2, Layout::GraphFirst, vec![]));
     assert_eq!(
         parse("a --graph-height 4 b").unwrap(),
@@ -88,7 +92,6 @@ fn graph_height_args() {
 
 #[test]
 fn interval_args() {
-    let parse = |s: &str| parse_args(s.split_whitespace().map(String::from).collect());
     assert_eq!(
         parse("--interval=12s").unwrap(),
         (None, 12, Layout::GraphFirst, vec![])
@@ -105,7 +108,6 @@ fn interval_args() {
 
 #[test]
 fn layout_args() {
-    let parse = |s: &str| parse_args(s.split_whitespace().map(String::from).collect());
     assert_eq!(parse("--layout graph-first").unwrap().2, Layout::GraphFirst);
     assert_eq!(
         parse("--layout usage-first lab").unwrap(),
