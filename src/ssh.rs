@@ -1,3 +1,4 @@
+use crate::metrics::{Parser, Sample};
 use std::{io, process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -9,7 +10,7 @@ use tokio::{
 #[derive(Debug)]
 pub enum Message {
     Connecting,
-    Sample(String),
+    Sample(Option<Sample>),
     Offline(String),
 }
 
@@ -115,10 +116,14 @@ async fn session(
             Some("RR_READY Darwin") => sample_timeout,
             _ => return Err(io::Error::other("Unsupported sampler response")),
         };
+        let mut parser = Parser::default();
         loop {
             let sample = timeout(deadline, frame(&mut output)).await??;
             deadline = sample_timeout;
-            *delay = 5;
+            let sample = parser.parse(&sample);
+            if sample.is_some() {
+                *delay = 5;
+            }
             if tx.send((id, Message::Sample(sample))).await.is_err() {
                 return Ok(());
             }
@@ -233,7 +238,7 @@ async fn ssh_recovery() {
     let start = std::time::Instant::now();
     assert!(matches!(receive(8).await, Message::Connecting));
     assert!(start.elapsed() >= seconds(4));
-    assert!(matches!(receive(3).await, Message::Sample(_)));
+    assert!(matches!(receive(3).await, Message::Sample(Some(_))));
     retry.send_replace(());
     let start = std::time::Instant::now();
     assert!(
@@ -242,7 +247,7 @@ async fn ssh_recovery() {
     assert!(start.elapsed() >= seconds(9));
     retry.send_replace(());
     assert!(matches!(receive(3).await, Message::Connecting));
-    assert!(matches!(receive(3).await, Message::Sample(_)));
+    assert!(matches!(receive(3).await, Message::Sample(Some(_))));
     drop(rx);
     timeout(seconds(2), worker).await.unwrap().unwrap();
     let attempts = std::fs::read_to_string(&state).unwrap();
@@ -288,4 +293,16 @@ async fn first_sample_deadlines() {
     drop(rx);
     linux.await.unwrap();
     mac.await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn malformed_samples_keep_retry_delay() {
+    let (tx, mut rx) = tokio::sync::mpsc::channel(2);
+    let mut delay = 10;
+    for _ in 0..2 {
+        assert!(session(0, "malformed", 2, &tx, &mut delay).await.is_err());
+        assert!(matches!(rx.try_recv(), Ok((0, Message::Sample(None)))));
+        assert_eq!(delay, 10);
+    }
 }

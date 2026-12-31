@@ -84,7 +84,7 @@ fn body(host: &Host, width: usize, rows: usize, ascii: bool, layout: Layout) -> 
         }
         if rows == 0 && width > line.width() + 1 {
             let available = width - line.width() - 1;
-            let span = graph(host, i, available, 1, ascii)[0].spans[0].clone();
+            let span = graph(host, i, available, 1, ascii).next().unwrap();
             if layout == Layout::GraphFirst {
                 line.spans.splice(..0, [span, " ".into()]);
                 line = line.right_aligned();
@@ -93,12 +93,16 @@ fn body(host: &Host, width: usize, rows: usize, ascii: bool, layout: Layout) -> 
                 line.push_span(span);
             }
         }
-        if rows > 0 && layout == Layout::GraphFirst {
-            lines.extend(graph(host, i, width, rows, ascii));
-        }
-        lines.push(line);
-        if rows > 0 && layout == Layout::UsageFirst {
-            lines.extend(graph(host, i, width, rows, ascii));
+        let chart = graph(host, i, width, rows, ascii).map(|span| Line::from(span).right_aligned());
+        match layout {
+            Layout::GraphFirst => {
+                lines.extend(chart);
+                lines.push(line);
+            }
+            Layout::UsageFirst => {
+                lines.push(line);
+                lines.extend(chart);
+            }
         }
     }
     if let Some(m) = gpu.and_then(|g| g.memory) {
@@ -155,11 +159,7 @@ impl Ui {
         let a = f.area();
         let graph_height = self.graph_height.unwrap_or(6);
         let version = concat!("v", env!("CARGO_PKG_VERSION"));
-        let online = self
-            .hosts
-            .iter()
-            .filter(|h| h.sample.is_some() || h.invalid)
-            .count();
+        let online = self.hosts.iter().filter(|h| h.is_online()).count();
         let count = format!("{online}/{}", self.hosts.len());
         let mut header = Line::from(vec![
             " rr-rust ".black().on_cyan().bold(),
@@ -172,14 +172,25 @@ impl Ui {
         }
         if header.width() > usize::from(area.width) {
             header = Line::from(count).bold();
-        } else if header.width() + " online".len() <= usize::from(area.width) {
-            header.push_span(
-                format!(
-                    " online   ·   {}   ·   {}s",
-                    SORTS[self.sort], self.interval
-                )
-                .bold(),
-            );
+        } else {
+            let room = usize::from(area.width) - header.width();
+            let interval = format!("   ·   {}s", self.interval).bold();
+            let sort = format!("   ·   {}", SORTS[self.sort]).bold();
+            let show_interval = interval.width() <= room;
+            let remaining = if show_interval {
+                room - interval.width()
+            } else {
+                room
+            };
+            if " online".len() <= remaining {
+                header.push_span(" online".bold());
+                if " online".len() + sort.width() <= remaining {
+                    header.push_span(sort);
+                }
+            }
+            if show_interval {
+                header.push_span(interval);
+            }
         }
         f.render_widget(header, area);
         if a.height < 5 || a.width < 10 {
@@ -247,7 +258,7 @@ impl Ui {
             } else {
                 Color::DarkGray
             };
-            let status = if h.sample.is_some() || h.invalid {
+            let status = if h.is_online() {
                 " + ".green()
             } else if h.error.is_some() {
                 " - ".red()
@@ -280,8 +291,8 @@ impl Ui {
 #[test]
 fn layout_keeps_vram_last() {
     let mut host = Host::default();
-    host.update(crate::ssh::Message::Sample(
-        "Linux\ncpu 1 2 3 4 5\nGPU A, 80, 512, 1024".into(),
+    host.update(crate::app::sample(
+        "Linux\ncpu 1 2 3 4 5\nGPU A, 80, 512, 1024",
     ));
     for layout in [Layout::GraphFirst, Layout::UsageFirst] {
         for rows in [0, 1, 3] {
@@ -305,9 +316,7 @@ fn layout_keeps_vram_last() {
 #[test]
 fn graph_height_in_both_views() {
     let mut host = Host::new("mac".into());
-    host.update(crate::ssh::Message::Sample(
-        include_str!("../tests/fixtures/mac").into(),
-    ));
+    host.update(crate::app::sample(include_str!("../tests/fixtures/mac")));
     let mut ui = Ui {
         hosts: vec![host],
         graph_height: Some(4),
@@ -328,9 +337,7 @@ fn graph_height_in_both_views() {
 #[test]
 fn cpu_only_cards_fit_six_rows() {
     let mut host = Host::default();
-    host.update(crate::ssh::Message::Sample(
-        include_str!("../tests/fixtures/linux").into(),
-    ));
+    host.update(crate::app::sample(include_str!("../tests/fixtures/linux")));
     assert_eq!(grid(80, 22, 1, 6, card_size(&host)), (1, 16));
     let mut ui = Ui {
         hosts: vec![host, Host::default()],
@@ -351,9 +358,7 @@ fn header_preserves_host_count() {
         for i in 0..total {
             let mut host = Host::default();
             if i < online {
-                host.update(crate::ssh::Message::Sample(
-                    include_str!("../tests/fixtures/mac").into(),
-                ));
+                host.update(crate::app::sample(include_str!("../tests/fixtures/mac")));
             }
             ui.hosts.push(host);
         }
@@ -382,9 +387,7 @@ fn header_preserves_host_count() {
 fn sizes() {
     let mut ui = Ui::default();
     let mut h = Host::new("mac".into());
-    h.update(crate::ssh::Message::Sample(
-        include_str!("../tests/fixtures/mac").to_owned(),
-    ));
+    h.update(crate::app::sample(include_str!("../tests/fixtures/mac")));
     ui.hosts.push(h);
     for (w, h) in [(8, 3), (40, 12), (120, 30), (240, 60)] {
         let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
@@ -404,15 +407,25 @@ fn sizes() {
     }
 }
 
-fn graph(host: &Host, metric: usize, width: usize, rows: usize, ascii: bool) -> Vec<Line<'static>> {
-    let mut output = vec![String::new(); rows];
+fn graph(
+    host: &Host,
+    metric: usize,
+    width: usize,
+    rows: usize,
+    ascii: bool,
+) -> impl Iterator<Item = Span<'static>> {
     let data = &host.history;
     let count = data.len().min(width * 2);
     let start = data.len() - count;
     let bits = [[0x40, 0x04, 0x02, 0x01], [0x80, 0x20, 0x10, 0x08]];
     let ramp = b" .:-=+*#%@";
-    for i in (start..data.len()).step_by(2) {
-        for (row, line) in output.iter_mut().rev().enumerate() {
+    let tint = data
+        .back()
+        .and_then(|p| p[metric])
+        .map_or(Color::DarkGray, color);
+    (0..rows).rev().map(move |row| {
+        let mut line = String::with_capacity(count.div_ceil(2) * if ascii { 1 } else { 3 });
+        for i in (start..data.len()).step_by(2) {
             let mut dots = 0;
             let mut level = 0.;
             for (side, map) in bits.iter().enumerate() {
@@ -430,15 +443,8 @@ fn graph(host: &Host, metric: usize, width: usize, rows: usize, ascii: bool) -> 
                 char::from_u32(0x2800 + dots).unwrap()
             });
         }
-    }
-    let tint = data
-        .back()
-        .and_then(|p| p[metric])
-        .map_or(Color::DarkGray, color);
-    output
-        .into_iter()
-        .map(|l| Line::from(l.fg(tint)).right_aligned())
-        .collect()
+        line.fg(tint)
+    })
 }
 
 #[test]
@@ -446,11 +452,11 @@ fn full_scale() {
     let mut h = Host::default();
     h.history.push_back([Some(100.); 3]);
     h.history.push_back([Some(100.); 3]);
-    assert_eq!(graph(&h, 0, 1, 1, false)[0].to_string(), "⣿");
-    assert_eq!(graph(&h, 0, 1, 1, true)[0].to_string(), "@");
+    assert_eq!(graph(&h, 0, 1, 1, false).next().unwrap().content, "⣿");
+    assert_eq!(graph(&h, 0, 1, 1, true).next().unwrap().content, "@");
     h.history.push_back([None; 3]);
     assert_eq!(
-        graph(&h, 0, 2, 1, false)[0].spans[0].style.fg,
+        graph(&h, 0, 2, 1, false).next().unwrap().style.fg,
         Some(Color::DarkGray)
     );
 }
@@ -471,7 +477,7 @@ impl Ui {
         ids.sort_by(|&a, &b| {
             let (a, b) = (&self.hosts[a], &self.hosts[b]);
             match self.sort {
-                0 => (b.sample.is_some() || b.invalid).cmp(&(a.sample.is_some() || a.invalid)),
+                0 => b.is_online().cmp(&a.is_online()),
                 1 => a.name.cmp(&b.name),
                 n => {
                     let metric = |h: &Host| h.history.back().and_then(|v| v[n - 2]).unwrap_or(-1.);
@@ -554,14 +560,15 @@ fn details(h: &Host, width: usize, rows: usize, ascii: bool, layout: Layout) -> 
                 .map_or(String::new(), |m| format!("   VRAM {}", memory(m)));
             lines.push(format!("{usage}{ram}").into());
         }
-        if !s.cores.is_empty() {
+        if let Some(&(last_id, _)) = s.cores.last() {
             lines.push("CPU cores".cyan().into());
-            let columns = (width / 12).max(1);
+            let id_width = last_id.to_string().len().max(3);
+            let columns = (width / (id_width + 9)).max(1);
             for chunk in s.cores.chunks(columns) {
                 lines.push(Line::from(
                     chunk
                         .iter()
-                        .map(|&(id, p)| format!("{id:3} {p:3.0}%    ").fg(color(p)))
+                        .map(|&(id, p)| format!("{id:id_width$} {p:3.0}%    ").fg(color(p)))
                         .collect::<Vec<_>>(),
                 ));
             }
@@ -593,8 +600,8 @@ fn sorted_navigation() {
 fn windows_key_release_and_ascii_detail() {
     use crossterm::event::KeyEvent;
     let mut h = Host::new("test".to_string());
-    h.update(crate::ssh::Message::Sample(
-        include_str!("../tests/fixtures/mac").replace('\n', "\r\n"),
+    h.update(crate::app::sample(
+        &include_str!("../tests/fixtures/mac").replace('\n', "\r\n"),
     ));
     let mut ui = Ui {
         hosts: vec![h],
@@ -651,4 +658,53 @@ fn redraw_only_on_change() {
     assert_eq!(ui.input(key(KeyCode::Enter)), Action::Redraw);
     assert_eq!(ui.input(key(KeyCode::Enter)), Action::Ignore);
     assert_eq!(ui.input(key(KeyCode::Char('q'))), Action::Quit);
+}
+
+#[test]
+fn narrow_header_keeps_interval_whole() {
+    let mut ui = Ui {
+        hosts: vec![Host::default()],
+        interval: 65535,
+        ..Default::default()
+    };
+    for width in 23..60 {
+        let mut terminal = Terminal::new(ratatui::backend::TestBackend::new(width, 24)).unwrap();
+        terminal.draw(|f| ui.draw(f)).unwrap();
+        let screen = terminal.backend().to_string();
+        let header = screen.lines().next().unwrap();
+        assert!(
+            !header.contains("·") || header.contains("65535s"),
+            "{header}"
+        );
+        if width == 51 {
+            assert!(header.contains("65535s"));
+        }
+    }
+}
+
+#[test]
+fn unknown_gpu_usage_keeps_memory_in_details_only() {
+    let mut host = Host::default();
+    host.update(crate::app::sample(
+        "Linux\ncpu 1 2 3 4 5\nGPU A, N/A, 512, 1024\nGPU B, N/A, 64, 256",
+    ));
+    assert!(host.sample.as_ref().unwrap().busiest().is_none());
+    let lines = details(&host, 40, 1, false, Layout::GraphFirst);
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|l| l.to_string().contains("VRAM"))
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn wide_core_ids_fit_detail_rows() {
+    let mut host = Host::default();
+    host.update(crate::app::sample("Linux\ncpu 1 2 3 4 5"));
+    host.sample.as_mut().unwrap().cores = (1000..1006).map(|id| (id, 100.)).collect();
+    let lines = details(&host, 60, 1, false, Layout::GraphFirst);
+    assert!(lines.iter().all(|line| line.width() <= 60));
+    assert!(lines.last().unwrap().to_string().contains("1005"));
 }
