@@ -4,6 +4,8 @@ An interactive SSH dashboard for CPU, RAM and GPU usage. It runs independently o
 [rr](https://github.com/rileyhilliard/rr). No task runner, lock files, remote
 installation or metrics database.
 
+[Monitoring Macs and Linux machines over SSH](https://thunderheadxpler.blogspot.com/2026/12/monitoring-cpu-and-gpu-usage-on-macs.html) walks through the host setup and the graphs.
+
 ## Start
 
 Install a current stable Rust toolchain and the OpenSSH client. From this directory:
